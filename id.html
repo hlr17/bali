@@ -360,6 +360,9 @@ $('gapRows').innerHTML=gaps.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</t
 <script>
 {
 const T=()=>(window.AQICN_TOKEN||'').trim();
+const OFF='Mati',NOREAD='Terdaftar, tetapi tanpa data terkini';
+const NONE="Saat ini tidak ada stasiun pemantau publik di Bali yang melapor ke World Air Quality Index. Kekosongan ini menjadi bagian dari alasan studi ini: stasiun pemerintah di Denpasar tidak aktif sejak Agustus 2025.";
+const OFFMSG=n=>`Semua ${n} stasiun Bali yang terdaftar sedang tidak aktif. Kekosongan ini menjadi bagian dari alasan studi ini: stasiun pemerintah di Denpasar tidak aktif sejak Agustus 2025.`;
 const el=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const bands=[[50,'#009966','#fff','Baik'],[100,'#ffde33','#222','Sedang'],[150,'#ff9933','#222','Tidak sehat bagi kelompok sensitif'],[200,'#cc0033','#fff','Tidak sehat'],[300,'#660099','#fff','Sangat tidak sehat'],[1e9,'#7e0023','#fff','Berbahaya']];
@@ -375,15 +378,18 @@ async function load(){
   const r=await fetch(`https://api.waqi.info/map/bounds/?latlng=-8.86,114.42,-8.05,115.72&token=${encodeURIComponent(T())}`);
   const j=await r.json();
   if(j.status!=='ok')throw new Error(typeof j.data==='string'?j.data:'error');
-  const list=j.data.filter(d=>!isNaN(+d.aqi)).sort((a,b)=>b.aqi-a.aqi).slice(0,12);
+  const all=Array.isArray(j.data)?j.data:[];
+  const list=all.filter(d=>d.aqi!==''&&!isNaN(+d.aqi)).sort((a,b)=>b.aqi-a.aqi).slice(0,12);
+  const off=all.filter(d=>!(d.aqi!==''&&!isNaN(+d.aqi))).slice(0,12);
+  const offCards=off.map(d=>`<div class="st"><div class="aqi" style="background:var(--line);color:var(--soft);font-size:15px">${OFF}</div><b>${esc((d.station?.name||'Stasiun').replace(/,?\s*(Bali|Indonesia).*$/i,''))}</b><span>${NOREAD}</span></div>`).join('');
+  if(!list.length){box.innerHTML=offCards;st.textContent=off.length?OFFMSG(off.length):NONE;return}
   const feeds=await Promise.all(list.map(d=>fetch(`https://api.waqi.info/feed/@${d.uid}/?token=${encodeURIComponent(T())}`).then(x=>x.json()).catch(()=>null)));
-  if(!list.length){st.textContent='Belum ada stasiun Bali yang melapor saat ini.';box.innerHTML='';return}
   box.innerHTML=list.map((d,i)=>{
    const f=feeds[i]?.status==='ok'?feeds[i].data:null,a=+d.aqi,b=band(a);
    const name=(f?.city?.name||d.station?.name||'Stasiun').replace(/,?\s*(Bali|Indonesia).*$/i,'');
    const dom=f?.dominentpol?pol[f.dominentpol]||f.dominentpol:'';
    const when=f?.time?.v?ago(f.time.v):'';
-   return `<div class="st"><div class="aqi" style="background:${b[1]};color:${b[2]}">${a}</div><b>${esc(name)}</b><span>${esc(b[3])}${dom?' · terutama '+esc(dom):''}</span><span>${esc(when)}</span></div>`}).join('');
+   return `<div class="st"><div class="aqi" style="background:${b[1]};color:${b[2]}">${a}</div><b>${esc(name)}</b><span>${esc(b[3])}${dom?' · terutama '+esc(dom):''}</span><span>${esc(when)}</span></div>`}).join('')+offCards;
   st.textContent=`${list.length} stasiun melapor, tertinggi lebih dulu. Diperiksa ${new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}.`;
  }catch(e){
   box.innerHTML='';
